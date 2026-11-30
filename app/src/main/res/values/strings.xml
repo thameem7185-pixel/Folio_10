@@ -1,0 +1,17 @@
+<resources>
+    <string name="app_name">CBSE 10 Tutor</string>
+    <string name="nav_teacher">AI Teacher</string>
+    <string name="nav_formulas">Formulas</string>
+    <string name="nav_notes">My Notes</string>
+    <string name="nav_tests">Tests</string>
+    <string name="nav_timetable">Timetable</string>
+    <string name="auth_title">CBSE Class 10 Study Studio</string>
+    <string name="auth_subtitle">Master NCERT basics, formulas, balanced equations, personal notes, and practice tests with your AI mentor.</string>
+    <string name="auth_sign_in_google">Sign in with Google</string>
+    <string name="auth_sign_out">Sign out</string>
+    <string name="teacher_prompt_hint">Ask anything from Class 10 CBSE...</string>
+    <string name="notes_empty_title">Your Class 10 Notebook is Empty</string>
+    <string name="notes_empty_subtitle">Write your own chapter notes, or save formulas and explanations straight from your AI Teacher.</string>
+    <string name="test_start_action">Generate Practice Test</string>
+    <string name="notifications_center_title">Study Updates &amp; Reminders</string>
+</resources>

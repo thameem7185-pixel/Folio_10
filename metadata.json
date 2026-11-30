@@ -1,0 +1,6 @@
+{
+  "name": "CBSE 10 Tutor",
+  "description": "AI teacher and study notebook for Class 10 CBSE students to master formulas, equations, core concepts, and practice tests.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,113 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net: Deny all reads and writes by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidSubject(subject) {
+      return subject in ['Science', 'Mathematics', 'Social Science', 'English', 'Other'];
+    }
+
+    function isValidDifficulty(difficulty) {
+      return difficulty in ['Basics', 'Board Standard', 'HOTS'];
+    }
+
+    function isValidNote(data) {
+      return data.userId is string &&
+             data.userId == request.auth.uid &&
+             data.title is string &&
+             data.title.size() >= 1 &&
+             data.title.size() <= 150 &&
+             isValidSubject(data.subject) &&
+             data.chapter is string &&
+             data.chapter.size() <= 150 &&
+             data.formula is string &&
+             data.formula.size() <= 1500 &&
+             data.content is string &&
+             data.content.size() >= 1 &&
+             data.content.size() <= 10000 &&
+             data.aiGenerated is bool &&
+             data.createdAt is timestamp &&
+             data.createdAt <= request.time &&
+             data.updatedAt is timestamp &&
+             data.updatedAt <= request.time;
+    }
+
+    function isValidTestResult(data) {
+      return data.userId is string &&
+             data.userId == request.auth.uid &&
+             isValidSubject(data.subject) &&
+             data.topic is string &&
+             data.topic.size() >= 1 &&
+             data.topic.size() <= 150 &&
+             isValidDifficulty(data.difficulty) &&
+             data.score is int &&
+             data.score >= 0 &&
+             data.score <= 50 &&
+             data.totalQuestions is int &&
+             data.totalQuestions >= 1 &&
+             data.totalQuestions <= 50 &&
+             data.score <= data.totalQuestions &&
+             data.percentage is int &&
+             data.percentage >= 0 &&
+             data.percentage <= 100 &&
+             data.createdAt is timestamp &&
+             data.createdAt <= request.time;
+    }
+
+    match /users/{userId}/notes/{noteId} {
+      allow get: if isSignedIn() && request.auth.uid == userId && isValidId(noteId);
+      allow list: if isSignedIn() && request.auth.uid == userId;
+
+      allow create: if isSignedIn() &&
+                       request.auth.uid == userId &&
+                       isValidId(noteId) &&
+                       incoming().keys().hasAll(['userId', 'title', 'subject', 'chapter', 'formula', 'content', 'aiGenerated', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'title', 'subject', 'chapter', 'formula', 'content', 'aiGenerated', 'createdAt', 'updatedAt']) &&
+                       isValidNote(incoming());
+
+      allow update: if isSignedIn() &&
+                       request.auth.uid == userId &&
+                       isValidId(noteId) &&
+                       isValidNote(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['title', 'subject', 'chapter', 'formula', 'content', 'aiGenerated', 'updatedAt']);
+
+      allow delete: if isSignedIn() && request.auth.uid == userId && isValidId(noteId);
+    }
+
+    match /users/{userId}/testResults/{resultId} {
+      allow get: if isSignedIn() && request.auth.uid == userId && isValidId(resultId);
+      allow list: if isSignedIn() && request.auth.uid == userId;
+
+      allow create: if isSignedIn() &&
+                       request.auth.uid == userId &&
+                       isValidId(resultId) &&
+                       incoming().keys().hasAll(['userId', 'subject', 'topic', 'difficulty', 'score', 'totalQuestions', 'percentage', 'createdAt']) &&
+                       incoming().keys().hasOnly(['userId', 'subject', 'topic', 'difficulty', 'score', 'totalQuestions', 'percentage', 'createdAt']) &&
+                       isValidTestResult(incoming());
+
+      allow update: if false;
+      allow delete: if isSignedIn() && request.auth.uid == userId && isValidId(resultId);
+    }
+  }
+}

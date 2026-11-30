@@ -1,0 +1,104 @@
+{
+  "entities": {
+    "StudyNote": {
+      "title": "StudyNote",
+      "description": "A personal Class 10 CBSE study note authored or saved by the student, including optional formulas/equations.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owning student."
+        },
+        "title": {
+          "type": "string",
+          "description": "Short title of the note (1 to 150 characters)."
+        },
+        "subject": {
+          "type": "string",
+          "enum": ["Science", "Mathematics", "Social Science", "English", "Other"],
+          "description": "CBSE Class 10 subject category."
+        },
+        "chapter": {
+          "type": "string",
+          "description": "NCERT chapter or topic name (up to 150 characters)."
+        },
+        "formula": {
+          "type": "string",
+          "description": "Key formula or chemical/mathematical equation (up to 1500 characters)."
+        },
+        "content": {
+          "type": "string",
+          "description": "Main study note explanation and points (1 to 10000 characters)."
+        },
+        "aiGenerated": {
+          "type": "boolean",
+          "description": "Whether the note originated from an AI teacher explanation."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["userId", "title", "subject", "chapter", "formula", "content", "aiGenerated", "createdAt", "updatedAt"]
+    },
+    "TestResult": {
+      "title": "TestResult",
+      "description": "A completed Class 10 CBSE practice quiz score record for a student.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owning student."
+        },
+        "subject": {
+          "type": "string",
+          "enum": ["Science", "Mathematics", "Social Science", "English", "Other"],
+          "description": "CBSE Class 10 subject tested."
+        },
+        "topic": {
+          "type": "string",
+          "description": "Chapter or topic covered in the test (1 to 150 characters)."
+        },
+        "difficulty": {
+          "type": "string",
+          "enum": ["Basics", "Board Standard", "HOTS"],
+          "description": "Difficulty tier of the test."
+        },
+        "score": {
+          "type": "integer",
+          "description": "Number of correct answers (0 to totalQuestions)."
+        },
+        "totalQuestions": {
+          "type": "integer",
+          "description": "Total number of questions in the test (1 to 50)."
+        },
+        "percentage": {
+          "type": "integer",
+          "description": "Rounded score percentage (0 to 100)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["userId", "subject", "topic", "difficulty", "score", "totalQuestions", "percentage", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/notes/{noteId}": {
+      "schema": { "$ref": "#/entities/StudyNote" },
+      "description": "Student's personal Class 10 CBSE study notes and saved formulas."
+    },
+    "/users/{userId}/testResults/{resultId}": {
+      "schema": { "$ref": "#/entities/TestResult" },
+      "description": "Student's completed Class 10 CBSE test scores and history."
+    }
+  }
+}
