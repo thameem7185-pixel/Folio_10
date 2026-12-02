@@ -151,7 +151,7 @@ private fun mapAuthErrorMessage(error: Exception): String = when (error) {
         "Network error. Please check your internet connection and try again."
     is FirebaseAuthException -> when (error.errorCode) {
         "ERROR_OPERATION_NOT_ALLOWED" ->
-            "Email/Password sign-in is not enabled yet in Firebase Console (Authentication → Sign-in method → Email/Password)."
+            "Email/Password sign-in is disabled for the Firebase project in google-services.json. Enable Authentication → Email/Password in Firebase Console (or switch GOOGLE_SERVICES_JSON to your own Firebase project)."
         "ERROR_TOO_MANY_REQUESTS" ->
             "Too many attempts. Please wait a moment before trying again."
         else -> error.localizedMessage ?: "Authentication failed. Please try again."

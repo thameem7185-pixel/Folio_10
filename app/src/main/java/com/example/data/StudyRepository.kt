@@ -1,9 +1,9 @@
 package com.example.data
 
 import android.content.Context
-import com.example.R
 import com.example.firebase.OperationType
 import com.example.firebase.handleFirestoreError
+import com.example.firebase.resolveFirestoreDatabaseId
 import com.example.model.CbseSubject
 import com.example.model.StudyNote
 import com.example.model.TestDifficulty
@@ -31,7 +31,7 @@ class StudyRepository(
 ) {
     constructor(context: Context) : this(
         FirebaseFirestore.getInstance(
-            context.applicationContext.getString(R.string.firestore_database_id)
+            resolveFirestoreDatabaseId(context.applicationContext)
         )
     )
 

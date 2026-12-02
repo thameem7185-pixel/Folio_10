@@ -62,6 +62,7 @@ import com.example.data.AiTeacherRepository
 import com.example.data.LocalStudyStorage
 import com.example.data.StudyRepository
 import com.example.firebase.configureAppCheck
+import com.example.firebase.resolveFirestoreDatabaseId
 import com.example.model.NotificationCategory
 import com.example.notifications.StudyNotificationHelper
 import com.example.ui.screens.AuthScreen
@@ -183,7 +184,7 @@ private fun AuthenticatedStudyWorkspace(
         factory = viewModelFactory {
             initializer {
                 val app = checkNotNull(this[APPLICATION_KEY])
-                val databaseId = app.getString(R.string.firestore_database_id)
+                val databaseId = resolveFirestoreDatabaseId(app)
                 val db = FirebaseFirestore.getInstance(databaseId)
                 NotebookAndTestViewModel(
                     studyRepo = StudyRepository(db),
