@@ -37,7 +37,7 @@ class StudyRepository(
 
     private fun requireUserId(): String {
         return auth.currentUser?.uid
-            ?: throw IllegalStateException("Please sign in with Google to access your Class 10 notebook.")
+            ?: throw IllegalStateException("Please sign in to access your Class 10 notebook.")
     }
 
     fun observeNotes(userId: String): Flow<List<StudyNote>> = flow {

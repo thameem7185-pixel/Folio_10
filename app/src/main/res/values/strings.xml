@@ -7,7 +7,8 @@
     <string name="nav_timetable">Timetable</string>
     <string name="auth_title">CBSE Class 10 Study Studio</string>
     <string name="auth_subtitle">Master NCERT basics, formulas, balanced equations, personal notes, and practice tests with your AI mentor.</string>
-    <string name="auth_sign_in_google">Sign in with Google</string>
+    <string name="auth_sign_in_email">Sign In</string>
+    <string name="auth_create_account">Create Account</string>
     <string name="auth_sign_out">Sign out</string>
     <string name="teacher_prompt_hint">Ask anything from Class 10 CBSE...</string>
     <string name="notes_empty_title">Your Class 10 Notebook is Empty</string>

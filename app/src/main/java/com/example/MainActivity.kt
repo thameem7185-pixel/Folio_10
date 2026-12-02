@@ -52,13 +52,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.credentials.CredentialManager
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
-import com.example.auth.attemptAutoSignIn
 import com.example.auth.signOut
 import com.example.data.AiTeacherRepository
 import com.example.data.LocalStudyStorage
@@ -133,8 +131,6 @@ private fun CbseTutorAppRoot(
     onToggleDarkMode: (Boolean) -> Unit,
 ) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val credentialManager = remember(context) { CredentialManager.create(context) }
     var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
 
     DisposableEffect(Unit) {
@@ -145,15 +141,6 @@ private fun CbseTutorAppRoot(
 
     LaunchedEffect(Unit) {
         StudyNotificationHelper.ensureChannel(context)
-        if (Firebase.auth.currentUser == null) {
-            attemptAutoSignIn(
-                context = context,
-                credentialManager = credentialManager,
-                onAuthSuccess = { currentUser = Firebase.auth.currentUser },
-                onUnauthenticated = {},
-                scope = scope,
-            )
-        }
     }
 
     val user = currentUser
@@ -167,7 +154,7 @@ private fun CbseTutorAppRoot(
                 isDarkMode = isDarkMode,
                 onToggleDarkMode = onToggleDarkMode,
                 onSignOutClick = {
-                    signOut(credentialManager = credentialManager, scope = scope)
+                    signOut()
                 },
             )
         }
@@ -262,6 +249,12 @@ private fun AuthenticatedStudyWorkspace(
         }
     }
 
+    val resolvedStudentName = remember(currentUser.displayName, currentUser.email) {
+        currentUser.displayName?.takeIf { it.isNotBlank() }
+            ?: currentUser.email?.substringBefore("@")?.takeIf { it.isNotBlank() }
+            ?: "Scholar"
+    }
+
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val useNavRail = maxWidth >= 600.dp && auxiliaryScreen == AuxiliaryScreen.NONE
         Scaffold(
@@ -312,7 +305,7 @@ private fun AuthenticatedStudyWorkspace(
                 Box(Modifier.weight(1f).fillMaxSize()) {
                     when (auxiliaryScreen) {
                         AuxiliaryScreen.SETTINGS -> SettingsScreen(
-                            studentName = currentUser.displayName.orEmpty(),
+                            studentName = resolvedStudentName,
                             studentEmail = currentUser.email.orEmpty(),
                             isDarkMode = isDarkMode,
                             notificationsEnabled = notificationsEnabled,
@@ -350,7 +343,7 @@ private fun AuthenticatedStudyWorkspace(
                         )
                         AuxiliaryScreen.NONE -> when (selectedTab) {
                             StudyTab.TEACHER -> TeacherScreen(
-                                studentName = currentUser.displayName.orEmpty(),
+                                studentName = resolvedStudentName,
                                 selectedSubject = selectedSubject,
                                 selectedChapter = selectedChapter,
                                 messages = messages,
