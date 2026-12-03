@@ -12,9 +12,18 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -60,18 +69,21 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -80,14 +92,27 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.example.R
 import com.example.data.CbseCatalog
@@ -96,6 +121,7 @@ import com.example.model.ChatAttachment
 import com.example.model.ChatSession
 import com.example.model.StudentLearningMemory
 import com.example.model.TeacherMessage
+import com.example.ui.theme.TutorTheme
 import java.util.Locale
 
 @Composable
@@ -206,6 +232,19 @@ fun TeacherScreen(
     }
 
     val listState = rememberLazyListState()
+    val subjectListState = rememberLazyListState()
+    val chapterListState = rememberLazyListState()
+    val quickPromptListState = rememberLazyListState()
+    val subjectSnapFling = rememberSnapFlingBehavior(lazyListState = subjectListState)
+    val chapterSnapFling = rememberSnapFlingBehavior(lazyListState = chapterListState)
+    val quickPromptSnapFling = rememberSnapFlingBehavior(lazyListState = quickPromptListState)
+    val canScrollSubjects by remember { derivedStateOf { subjectListState.canScrollForward } }
+    val canScrollChapters by remember { derivedStateOf { chapterListState.canScrollForward } }
+    val canScrollPrompts by remember { derivedStateOf { quickPromptListState.canScrollForward } }
+
+    var isInputFocused by remember { mutableStateOf(false) }
+    val extended = TutorTheme.colors
+
     val subjects = remember {
         listOf(
             CbseSubject.SCIENCE.label,
@@ -237,14 +276,14 @@ fun TeacherScreen(
             // Top Academic Studio Header
             Surface(
                 color = MaterialTheme.colorScheme.surface,
-                tonalElevation = 2.dp,
+                tonalElevation = 0.dp,
                 shadowElevation = 2.dp,
             ) {
-                Column(modifier = Modifier.padding(top = 12.dp, bottom = 10.dp)) {
+                Column(modifier = Modifier.padding(top = 12.dp, bottom = 8.dp)) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp),
+                            .padding(horizontal = 14.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Image(
@@ -252,16 +291,23 @@ fun TeacherScreen(
                             contentDescription = "AI Teacher avatar",
                             contentScale = ContentScale.Crop,
                             modifier = Modifier
-                                .size(44.dp)
-                                .clip(CircleShape),
+                                .size(40.dp)
+                                .clip(CircleShape)
+                                .border(1.dp, extended.hairlineBorder, CircleShape),
                         )
-                        Spacer(modifier = Modifier.width(12.dp))
+                        Spacer(modifier = Modifier.width(10.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = "Class 10 AI Teacher",
-                                style = MaterialTheme.typography.titleLarge,
+                                fontSize = 18.sp,
+                                lineHeight = 22.sp,
+                                fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis,
                             )
+                            Spacer(modifier = Modifier.height(2.dp))
                             Text(
                                 text = "Hi ${studentName.ifBlank { "Scholar" }} • ${learningMemory.completedChapters.size} chapters done",
                                 style = MaterialTheme.typography.bodySmall,
@@ -270,81 +316,75 @@ fun TeacherScreen(
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
-                        IconButton(
-                            onClick = onOpenNotifications,
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .testTag("teacher_notifications_button"),
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            BadgedBox(
-                                badge = {
-                                    if (unreadNotificationsCount > 0) {
-                                        Badge {
-                                            Text(unreadNotificationsCount.coerceAtMost(9).toString())
-                                        }
-                                    }
-                                }
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Notifications,
-                                    contentDescription = "Study notifications",
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                        }
-                        IconButton(
-                            onClick = { showMemorySheet = true },
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .testTag("teacher_memory_button"),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.History,
+                            HeaderActionIcon(
+                                icon = Icons.Rounded.Notifications,
+                                contentDescription = "Study notifications",
+                                badgeCount = unreadNotificationsCount,
+                                onClick = onOpenNotifications,
+                                testTag = "teacher_notifications_button",
+                            )
+                            HeaderActionIcon(
+                                icon = Icons.Rounded.History,
                                 contentDescription = "Saved AI memory",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                onClick = { showMemorySheet = true },
+                                testTag = "teacher_memory_button",
                             )
-                        }
-                        IconButton(
-                            onClick = onNewChat,
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .testTag("teacher_new_chat_button"),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.AddComment,
+                            HeaderActionIcon(
+                                icon = Icons.Rounded.AddComment,
                                 contentDescription = "New chat",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                onClick = onNewChat,
+                                testTag = "teacher_new_chat_button",
                             )
-                        }
-                        IconButton(
-                            onClick = onOpenSettings,
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .testTag("teacher_settings_button"),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Settings,
+                            HeaderActionIcon(
+                                icon = Icons.Rounded.Settings,
                                 contentDescription = "Settings",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                onClick = onOpenSettings,
+                                testTag = "teacher_settings_button",
                             )
                         }
                     }
 
                     Spacer(modifier = Modifier.height(10.dp))
 
-                    // Subject Filter Chips
+                    // Subject Filter Chips with scroll-snap + right edge fade mask
                     LazyRow(
-                        contentPadding = PaddingValues(horizontal = 16.dp),
+                        state = subjectListState,
+                        flingBehavior = subjectSnapFling,
+                        contentPadding = PaddingValues(start = 14.dp, end = 28.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalRightFadeEdge(enabled = canScrollSubjects),
                     ) {
                         items(subjects) { subject ->
                             val selected = subject == selectedSubject
                             FilterChip(
                                 selected = selected,
                                 onClick = { onSelectSubject(subject) },
-                                label = { Text(subject) },
+                                label = {
+                                    Text(
+                                        text = subject,
+                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                    )
+                                },
                                 shape = RoundedCornerShape(50),
+                                border = FilterChipDefaults.filterChipBorder(
+                                    enabled = true,
+                                    selected = selected,
+                                    borderColor = extended.hairlineBorder,
+                                    selectedBorderColor = Color.Transparent,
+                                    borderWidth = 1.dp,
+                                ),
                                 colors = FilterChipDefaults.filterChipColors(
+                                    containerColor = extended.elevatedSurface,
+                                    labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
                                     selectedContainerColor = MaterialTheme.colorScheme.primary,
                                     selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
                                 ),
@@ -354,11 +394,16 @@ fun TeacherScreen(
                     }
 
                     if (chapters.isNotEmpty()) {
-                        Spacer(modifier = Modifier.height(6.dp))
+                        Spacer(modifier = Modifier.height(4.dp))
                         LazyRow(
-                            contentPadding = PaddingValues(horizontal = 16.dp),
+                            state = chapterListState,
+                            flingBehavior = chapterSnapFling,
+                            contentPadding = PaddingValues(start = 14.dp, end = 28.dp),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalRightFadeEdge(enabled = canScrollChapters),
                         ) {
                             items(chapters) { chapter ->
                                 val selected = chapter == selectedChapter
@@ -377,14 +422,26 @@ fun TeacherScreen(
                                     label = {
                                         Text(
                                             text = chapter,
+                                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                                             maxLines = 1,
+                                            softWrap = false,
                                             overflow = TextOverflow.Ellipsis,
                                         )
                                     },
+                                    border = FilterChipDefaults.filterChipBorder(
+                                        enabled = true,
+                                        selected = selected,
+                                        borderColor = extended.hairlineBorder,
+                                        selectedBorderColor = extended.amberBorder,
+                                        borderWidth = 1.dp,
+                                    ),
                                     colors = FilterChipDefaults.filterChipColors(
-                                        selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-                                        selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                                        selectedLeadingIconColor = if (completed) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSecondaryContainer,
+                                        containerColor = extended.elevatedSurface,
+                                        labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        iconColor = if (completed) extended.statusSuccess else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        selectedContainerColor = extended.amberSoftBg,
+                                        selectedLabelColor = extended.amberAccent,
+                                        selectedLeadingIconColor = if (completed) extended.statusSuccess else extended.amberAccent,
                                     ),
                                 )
                             }
@@ -395,7 +452,7 @@ fun TeacherScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 2.dp),
+                                .padding(horizontal = 14.dp, vertical = 2.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
@@ -407,33 +464,43 @@ fun TeacherScreen(
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f),
                             )
-                            TextButton(
+                            PressableScaleButton(
                                 onClick = { onToggleChapterCompleted(selectedChapter) },
-                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                                modifier = Modifier.testTag("mark_chapter_complete_button"),
+                                testTag = "mark_chapter_complete_button",
                             ) {
-                                Icon(
-                                    imageVector = if (isCurrentChapterCompleted) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
-                                    contentDescription = null,
-                                    tint = if (isCurrentChapterCompleted) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text(
-                                    text = if (isCurrentChapterCompleted) "Completed" else "Mark Complete",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if (isCurrentChapterCompleted) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary,
-                                )
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Icon(
+                                        imageVector = if (isCurrentChapterCompleted) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
+                                        contentDescription = null,
+                                        tint = if (isCurrentChapterCompleted) extended.statusSuccess else MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                    Spacer(modifier = Modifier.width(5.dp))
+                                    Text(
+                                        text = if (isCurrentChapterCompleted) "Completed" else "Mark Complete",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = if (isCurrentChapterCompleted) extended.statusSuccess else MaterialTheme.colorScheme.primary,
+                                    )
+                                }
                             }
                         }
                     }
+                    HorizontalDivider(
+                        thickness = 1.dp,
+                        color = extended.hairlineBorder,
+                    )
                 }
             }
 
             if (teacherError != null) {
                 Surface(
                     color = MaterialTheme.colorScheme.errorContainer,
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(16.dp),
+                    border = BorderStroke(1.dp, extended.statusError.copy(alpha = 0.35f)),
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 8.dp),
@@ -472,10 +539,15 @@ fun TeacherScreen(
                 }
             }
 
-            // Quick Study Prompts
+            // Quick Study Prompts with snap + right fade
             LazyRow(
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+                state = quickPromptListState,
+                flingBehavior = quickPromptSnapFling,
+                contentPadding = PaddingValues(start = 14.dp, end = 28.dp, top = 4.dp, bottom = 6.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalRightFadeEdge(enabled = canScrollPrompts),
             ) {
                 val quickPrompts = listOf(
                     "Explain this chapter" to "Explain this chapter ($selectedChapter) clearly from the basics with an everyday example.",
@@ -488,16 +560,30 @@ fun TeacherScreen(
                         onClick = { onAskTeacher(promptText) },
                         enabled = !isStreamingReply,
                         shape = RoundedCornerShape(50),
+                        border = AssistChipDefaults.assistChipBorder(
+                            enabled = true,
+                            borderColor = extended.hairlineBorder,
+                            borderWidth = 1.dp,
+                        ),
                         leadingIcon = {
                             Icon(
                                 imageVector = Icons.Rounded.AutoAwesome,
                                 contentDescription = null,
+                                tint = extended.amberAccent,
                                 modifier = Modifier.size(16.dp),
                             )
                         },
-                        label = { Text(label) },
+                        label = {
+                            Text(
+                                text = label,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1,
+                                softWrap = false,
+                            )
+                        },
                         colors = AssistChipDefaults.assistChipColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                            containerColor = extended.elevatedSurface,
+                            labelColor = MaterialTheme.colorScheme.onSurface,
                         ),
                     )
                 }
@@ -506,186 +592,250 @@ fun TeacherScreen(
             // Input Composer
             Surface(
                 color = MaterialTheme.colorScheme.surface,
-                tonalElevation = 3.dp,
+                tonalElevation = 0.dp,
+                shadowElevation = 4.dp,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Column(
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                ) {
-                    if (pendingAttachment != null) {
-                        AttachmentPreviewChip(
-                            attachment = pendingAttachment,
-                            onRemove = { onSetAttachment(null) },
-                        )
-                    }
-
-                    AnimatedVisibility(visible = isVoiceListening) {
-                        VoiceListeningBanner(
-                            voiceLevel = voiceLevel,
-                            partialTranscript = partialSpeech,
-                            onStopClick = {
-                                activeRecognizer?.stopListening()
-                                isVoiceListening = false
-                                voiceLevel = 0f
-                            },
-                        )
-                    }
-
-                    if (localVoiceNotice != null) {
-                        Text(
-                            text = localVoiceNotice.orEmpty(),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 4.dp, vertical = 4.dp),
-                        )
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    HorizontalDivider(
+                        thickness = 1.dp,
+                        color = extended.hairlineBorder,
+                    )
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
                     ) {
-                        Box {
-                            IconButton(
-                                onClick = { showAttachMenu = true },
-                                enabled = !isStreamingReply,
-                                modifier = Modifier
-                                    .minimumInteractiveComponentSize()
-                                    .testTag("teacher_attach_button"),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.AttachFile,
-                                    contentDescription = "Attach study file or image",
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                            DropdownMenu(
-                                expanded = showAttachMenu,
-                                onDismissRequest = { showAttachMenu = false },
-                            ) {
-                                DropdownMenuItem(
-                                    text = { Text("PDF or Document (.pdf, .docx, .txt)") },
-                                    leadingIcon = { Icon(Icons.Rounded.Description, contentDescription = null) },
-                                    onClick = {
-                                        showAttachMenu = false
-                                        documentPicker.launch(
-                                            arrayOf(
-                                                "application/pdf",
-                                                "text/*",
-                                                "application/json",
-                                                "application/msword",
-                                                "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-                                            )
-                                        )
-                                    },
-                                )
-                                DropdownMenuItem(
-                                    text = { Text("Photo / Textbook Image") },
-                                    leadingIcon = { Icon(Icons.Rounded.Image, contentDescription = null) },
-                                    onClick = {
-                                        showAttachMenu = false
-                                        photoPicker.launch(
-                                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                                        )
-                                    },
-                                )
-                            }
-                        }
-
-                        val micScale by animateFloatAsState(
-                            targetValue = if (isVoiceListening) 1.15f else 1f,
-                            label = "micPulse",
-                        )
-                        IconButton(
-                            onClick = {
-                                if (isVoiceListening) {
-                                    activeRecognizer?.stopListening()
-                                    isVoiceListening = false
-                                    voiceLevel = 0f
-                                } else if (!SpeechRecognizer.isRecognitionAvailable(context)) {
-                                    localVoiceNotice = "Speech recognition is not available on this device."
-                                } else if (ContextCompat.checkSelfPermission(
-                                        context,
-                                        Manifest.permission.RECORD_AUDIO
-                                    ) == PackageManager.PERMISSION_GRANTED
-                                ) {
-                                    beginListening()
-                                } else {
-                                    micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                                }
-                            },
-                            enabled = !isStreamingReply,
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .scale(micScale)
-                                .testTag("teacher_voice_button"),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Mic,
-                                contentDescription = if (isVoiceListening) "Stop voice input" else "Start voice input",
-                                tint = if (isVoiceListening) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                        if (pendingAttachment != null) {
+                            AttachmentPreviewChip(
+                                attachment = pendingAttachment,
+                                onRemove = { onSetAttachment(null) },
                             )
                         }
 
-                        OutlinedTextField(
-                            value = inputPrompt,
-                            onValueChange = { inputPrompt = it },
-                            placeholder = { Text(stringResource(R.string.teacher_prompt_hint)) },
-                            maxLines = 4,
-                            shape = RoundedCornerShape(22.dp),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = MaterialTheme.colorScheme.primary,
-                                unfocusedBorderColor = MaterialTheme.colorScheme.outline,
-                            ),
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("teacher_input_field"),
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Surface(
-                            color = if ((inputPrompt.isNotBlank() || pendingAttachment != null) && !isStreamingReply) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.surfaceVariant
-                            },
-                            shape = CircleShape,
+                        AnimatedVisibility(visible = isVoiceListening) {
+                            VoiceListeningBanner(
+                                voiceLevel = voiceLevel,
+                                partialTranscript = partialSpeech,
+                                onStopClick = {
+                                    activeRecognizer?.stopListening()
+                                    isVoiceListening = false
+                                    voiceLevel = 0f
+                                },
+                            )
+                        }
+
+                        if (localVoiceNotice != null) {
+                            Text(
+                                text = localVoiceNotice.orEmpty(),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 4.dp, vertical = 4.dp),
+                            )
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
+                            Box {
+                                IconButton(
+                                    onClick = { showAttachMenu = true },
+                                    enabled = !isStreamingReply,
+                                    modifier = Modifier
+                                        .size(42.dp)
+                                        .minimumInteractiveComponentSize()
+                                        .testTag("teacher_attach_button"),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.AttachFile,
+                                        contentDescription = "Attach study file or image",
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                DropdownMenu(
+                                    expanded = showAttachMenu,
+                                    onDismissRequest = { showAttachMenu = false },
+                                ) {
+                                    DropdownMenuItem(
+                                        text = { Text("PDF or Document (.pdf, .docx, .txt)") },
+                                        leadingIcon = { Icon(Icons.Rounded.Description, contentDescription = null) },
+                                        onClick = {
+                                            showAttachMenu = false
+                                            documentPicker.launch(
+                                                arrayOf(
+                                                    "application/pdf",
+                                                    "text/*",
+                                                    "application/json",
+                                                    "application/msword",
+                                                    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                                                )
+                                            )
+                                        },
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text("Photo / Textbook Image") },
+                                        leadingIcon = { Icon(Icons.Rounded.Image, contentDescription = null) },
+                                        onClick = {
+                                            showAttachMenu = false
+                                            photoPicker.launch(
+                                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                            )
+                                        },
+                                    )
+                                }
+                            }
+
+                            val micScale by animateFloatAsState(
+                                targetValue = if (isVoiceListening) 1.15f else 1f,
+                                animationSpec = tween(durationMillis = 160),
+                                label = "micPulse",
+                            )
                             IconButton(
                                 onClick = {
                                     if (isVoiceListening) {
                                         activeRecognizer?.stopListening()
                                         isVoiceListening = false
                                         voiceLevel = 0f
+                                    } else if (!SpeechRecognizer.isRecognitionAvailable(context)) {
+                                        localVoiceNotice = "Speech recognition is not available on this device."
+                                    } else if (ContextCompat.checkSelfPermission(
+                                            context,
+                                            Manifest.permission.RECORD_AUDIO
+                                        ) == PackageManager.PERMISSION_GRANTED
+                                    ) {
+                                        beginListening()
+                                    } else {
+                                        micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
                                     }
-                                    val text = inputPrompt
-                                    inputPrompt = ""
-                                    localVoiceNotice = null
-                                    partialSpeech = ""
-                                    onAskTeacher(text)
                                 },
-                                enabled = (inputPrompt.isNotBlank() || pendingAttachment != null) && !isStreamingReply,
+                                enabled = !isStreamingReply,
                                 modifier = Modifier
-                                    .size(48.dp)
-                                    .testTag("teacher_send_button"),
+                                    .size(42.dp)
+                                    .minimumInteractiveComponentSize()
+                                    .scale(micScale)
+                                    .testTag("teacher_voice_button"),
                             ) {
-                                if (isStreamingReply) {
-                                    CircularProgressIndicator(
-                                        modifier = Modifier.size(20.dp),
-                                        strokeWidth = 2.dp,
+                                Icon(
+                                    imageVector = Icons.Rounded.Mic,
+                                    contentDescription = if (isVoiceListening) "Stop voice input" else "Start voice input",
+                                    tint = if (isVoiceListening) extended.statusError else MaterialTheme.colorScheme.primary,
+                                )
+                            }
+
+                            Spacer(modifier = Modifier.width(4.dp))
+
+                            val inputGlowElevation by animateDpAsState(
+                                targetValue = if (isInputFocused) 10.dp else 0.dp,
+                                animationSpec = tween(durationMillis = 180),
+                                label = "inputGlowElevation",
+                            )
+                            val inputBorderColor by animateColorAsState(
+                                targetValue = if (isInputFocused) extended.focusGlow.copy(alpha = 0.7f) else extended.hairlineBorder,
+                                animationSpec = tween(durationMillis = 180),
+                                label = "inputBorderColor",
+                            )
+
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .shadow(
+                                        elevation = inputGlowElevation,
+                                        shape = RoundedCornerShape(20.dp),
+                                        ambientColor = extended.focusGlow.copy(alpha = 0.45f),
+                                        spotColor = extended.focusGlow.copy(alpha = 0.45f),
                                     )
-                                } else {
-                                    Icon(
-                                        Icons.AutoMirrored.Rounded.Send,
-                                        contentDescription = "Ask AI Teacher",
-                                        tint = if (inputPrompt.isNotBlank() || pendingAttachment != null) {
-                                            MaterialTheme.colorScheme.onPrimary
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurfaceVariant
-                                        },
-                                    )
+                                    .clip(RoundedCornerShape(20.dp))
+                                    .background(extended.elevatedSurface)
+                                    .border(
+                                        width = if (isInputFocused) 1.5.dp else 1.dp,
+                                        color = inputBorderColor,
+                                        shape = RoundedCornerShape(20.dp),
+                                    ),
+                            ) {
+                                TextField(
+                                    value = inputPrompt,
+                                    onValueChange = { inputPrompt = it },
+                                    placeholder = {
+                                        Text(
+                                            text = stringResource(R.string.teacher_prompt_hint),
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    },
+                                    maxLines = 4,
+                                    textStyle = MaterialTheme.typography.bodyMedium.copy(
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                    ),
+                                    colors = TextFieldDefaults.colors(
+                                        focusedContainerColor = Color.Transparent,
+                                        unfocusedContainerColor = Color.Transparent,
+                                        disabledContainerColor = Color.Transparent,
+                                        focusedIndicatorColor = Color.Transparent,
+                                        unfocusedIndicatorColor = Color.Transparent,
+                                        disabledIndicatorColor = Color.Transparent,
+                                    ),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .onFocusChanged { isInputFocused = it.isFocused }
+                                        .testTag("teacher_input_field"),
+                                )
+                            }
+
+                            Spacer(modifier = Modifier.width(8.dp))
+                            val canSend = (inputPrompt.isNotBlank() || pendingAttachment != null) && !isStreamingReply
+                            val sendInteraction = remember { MutableInteractionSource() }
+                            val sendPressed by sendInteraction.collectIsPressedAsState()
+                            val sendScale by animateFloatAsState(
+                                targetValue = if (sendPressed) 0.96f else 1f,
+                                animationSpec = tween(durationMillis = 150),
+                                label = "sendScale",
+                            )
+                            Surface(
+                                color = if (canSend) MaterialTheme.colorScheme.primary else extended.elevatedSurface,
+                                shape = CircleShape,
+                                border = if (canSend) null else BorderStroke(1.dp, extended.hairlineBorder),
+                                modifier = Modifier.scale(sendScale),
+                            ) {
+                                IconButton(
+                                    onClick = {
+                                        if (isVoiceListening) {
+                                            activeRecognizer?.stopListening()
+                                            isVoiceListening = false
+                                            voiceLevel = 0f
+                                        }
+                                        val text = inputPrompt
+                                        inputPrompt = ""
+                                        localVoiceNotice = null
+                                        partialSpeech = ""
+                                        onAskTeacher(text)
+                                    },
+                                    enabled = canSend,
+                                    interactionSource = sendInteraction,
+                                    modifier = Modifier
+                                        .size(46.dp)
+                                        .testTag("teacher_send_button"),
+                                ) {
+                                    if (isStreamingReply) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(20.dp),
+                                            strokeWidth = 2.dp,
+                                        )
+                                    } else {
+                                        Icon(
+                                            Icons.AutoMirrored.Rounded.Send,
+                                            contentDescription = "Ask AI Teacher",
+                                            tint = if (canSend) {
+                                                MaterialTheme.colorScheme.onPrimary
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurfaceVariant
+                                            },
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -709,11 +859,117 @@ fun TeacherScreen(
 }
 
 @Composable
+private fun HeaderActionIcon(
+    icon: ImageVector,
+    contentDescription: String,
+    badgeCount: Int = 0,
+    onClick: () -> Unit,
+    testTag: String,
+) {
+    val extended = TutorTheme.colors
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (isPressed) 0.95f else 1f,
+        animationSpec = tween(durationMillis = 150),
+        label = "headerIconScale",
+    )
+    Box(
+        modifier = Modifier
+            .width(38.dp)
+            .height(48.dp)
+            .scale(scale)
+            .clip(CircleShape)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = ripple(bounded = false, radius = 20.dp),
+                role = Role.Button,
+                onClick = onClick,
+            )
+            .testTag(testTag),
+        contentAlignment = Alignment.Center,
+    ) {
+        BadgedBox(
+            badge = {
+                if (badgeCount > 0) {
+                    Badge(
+                        containerColor = extended.amberAccent,
+                        contentColor = MaterialTheme.colorScheme.onSecondary,
+                    ) {
+                        Text(badgeCount.coerceAtMost(9).toString())
+                    }
+                }
+            }
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = contentDescription,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(21.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun PressableScaleButton(
+    onClick: () -> Unit,
+    testTag: String,
+    content: @Composable () -> Unit,
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (isPressed) 0.98f else 1f,
+        animationSpec = tween(durationMillis = 150),
+        label = "pressScale",
+    )
+    Box(
+        modifier = Modifier
+            .scale(scale)
+            .clip(RoundedCornerShape(10.dp))
+            .clickable(
+                interactionSource = interactionSource,
+                indication = ripple(bounded = true),
+                role = Role.Button,
+                onClick = onClick,
+            )
+            .testTag(testTag),
+    ) {
+        content()
+    }
+}
+
+private fun Modifier.horizontalRightFadeEdge(
+    enabled: Boolean,
+    fadeWidth: Dp = 28.dp,
+): Modifier = this
+    .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+    .drawWithContent {
+        drawContent()
+        if (enabled && size.width > 0f) {
+            val fadePx = fadeWidth.toPx().coerceAtMost(size.width * 0.35f)
+            val startRatio = ((size.width - fadePx) / size.width).coerceIn(0f, 1f)
+            drawRect(
+                brush = Brush.horizontalGradient(
+                    colorStops = arrayOf(
+                        0f to Color.Black,
+                        startRatio to Color.Black,
+                        1f to Color.Transparent,
+                    ),
+                ),
+                blendMode = BlendMode.DstIn,
+            )
+        }
+    }
+
+@Composable
 private fun TeacherChatBubble(
     message: TeacherMessage,
     onSaveAsNote: () -> Unit,
 ) {
     val isTeacher = message.isFromTeacher
+    val extended = TutorTheme.colors
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = if (isTeacher) Arrangement.Start else Arrangement.End,
@@ -721,21 +977,17 @@ private fun TeacherChatBubble(
         Card(
             colors = CardDefaults.cardColors(
                 containerColor = if (isTeacher) {
-                    MaterialTheme.colorScheme.surface
+                    extended.elevatedSurface
                 } else {
                     MaterialTheme.colorScheme.primary
                 },
             ),
-            shape = RoundedCornerShape(
-                topStart = if (isTeacher) 6.dp else 22.dp,
-                topEnd = if (isTeacher) 22.dp else 6.dp,
-                bottomStart = 22.dp,
-                bottomEnd = 22.dp,
-            ),
-            elevation = CardDefaults.cardElevation(defaultElevation = if (isTeacher) 1.dp else 0.dp),
+            shape = RoundedCornerShape(20.dp),
+            border = if (isTeacher) BorderStroke(1.dp, extended.hairlineBorder) else null,
+            elevation = CardDefaults.cardElevation(defaultElevation = if (isTeacher) 2.dp else 1.dp),
             modifier = Modifier.widthIn(max = 600.dp),
         ) {
-            Column(modifier = Modifier.padding(14.dp)) {
+            Column(modifier = Modifier.padding(16.dp)) {
                 if (isTeacher) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -744,16 +996,17 @@ private fun TeacherChatBubble(
                         Icon(
                             imageVector = Icons.Rounded.AutoAwesome,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.secondary,
+                            tint = extended.amberAccent,
                             modifier = Modifier.size(16.dp),
                         )
                         Text(
                             text = "${message.subject} • ${message.chapter.ifBlank { "CBSE Tutor" }}",
                             style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.primary,
                         )
                     }
-                    Spacer(modifier = Modifier.height(6.dp))
+                    Spacer(modifier = Modifier.height(8.dp))
                 } else if (message.attachmentName.isNotBlank()) {
                     Surface(
                         color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.16f),

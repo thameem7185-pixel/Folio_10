@@ -11,12 +11,62 @@ import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
+
+@Immutable
+data class TutorExtendedColors(
+    val isDark: Boolean,
+    val elevatedSurface: Color,
+    val hairlineBorder: Color,
+    val statusSuccess: Color,
+    val statusError: Color,
+    val amberAccent: Color,
+    val amberSoftBg: Color,
+    val amberBorder: Color,
+    val focusGlow: Color,
+)
+
+private val LightExtendedColors = TutorExtendedColors(
+    isDark = false,
+    elevatedSurface = Color(0xFFF6F3EC),
+    hairlineBorder = LightHairlineBorder,
+    statusSuccess = StatusSuccessLight,
+    statusError = StatusErrorLight,
+    amberAccent = SaffronSecondary,
+    amberSoftBg = AmberSoftLight,
+    amberBorder = AmberBorderLight,
+    focusGlow = IndigoPrimary,
+)
+
+private val DarkExtendedColors = TutorExtendedColors(
+    isDark = true,
+    elevatedSurface = SlateSurfaceVariant,
+    hairlineBorder = DarkHairlineBorder,
+    statusSuccess = StatusSuccessDark,
+    statusError = StatusErrorDark,
+    amberAccent = AmberBright,
+    amberSoftBg = AmberSoftDark,
+    amberBorder = AmberBorderDark,
+    focusGlow = IndigoDarkPrimary,
+)
+
+val LocalTutorColors = staticCompositionLocalOf { LightExtendedColors }
+
+object TutorTheme {
+    val colors: TutorExtendedColors
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalTutorColors.current
+}
 
 private val LightColors = lightColorScheme(
     primary = IndigoPrimary,
@@ -71,7 +121,7 @@ private val DarkColors = darkColorScheme(
 private val AppShapes = Shapes(
     small = RoundedCornerShape(12.dp),
     medium = RoundedCornerShape(18.dp),
-    large = RoundedCornerShape(24.dp),
+    large = RoundedCornerShape(20.dp),
     extraLarge = RoundedCornerShape(28.dp),
 )
 
@@ -79,7 +129,7 @@ private val AppShapes = Shapes(
 private fun animateThemeColor(target: Color, label: String): Color {
     val animated by animateColorAsState(
         targetValue = target,
-        animationSpec = tween(durationMillis = 260),
+        animationSpec = tween(durationMillis = 200),
         label = label,
     )
     return animated
@@ -117,7 +167,18 @@ fun CbseTutorTheme(
     content: @Composable () -> Unit,
 ) {
     val targetScheme = if (darkTheme) DarkColors else LightColors
+    val targetExtended = if (darkTheme) DarkExtendedColors else LightExtendedColors
     val colorScheme = animatedColorScheme(targetScheme)
+    val extendedColors = targetExtended.copy(
+        elevatedSurface = animateThemeColor(targetExtended.elevatedSurface, "elevatedSurface"),
+        hairlineBorder = animateThemeColor(targetExtended.hairlineBorder, "hairlineBorder"),
+        statusSuccess = animateThemeColor(targetExtended.statusSuccess, "statusSuccess"),
+        statusError = animateThemeColor(targetExtended.statusError, "statusError"),
+        amberAccent = animateThemeColor(targetExtended.amberAccent, "amberAccent"),
+        amberSoftBg = animateThemeColor(targetExtended.amberSoftBg, "amberSoftBg"),
+        amberBorder = animateThemeColor(targetExtended.amberBorder, "amberBorder"),
+        focusGlow = animateThemeColor(targetExtended.focusGlow, "focusGlow"),
+    )
     val view = LocalView.current
     if (!view.isInEditMode) {
         SideEffect {
@@ -129,10 +190,13 @@ fun CbseTutorTheme(
             }
         }
     }
-    MaterialTheme(
-        colorScheme = colorScheme,
-        typography = AppTypography,
-        shapes = AppShapes,
-        content = content,
-    )
+    CompositionLocalProvider(LocalTutorColors provides extendedColors) {
+        MaterialTheme(
+            colorScheme = colorScheme,
+            typography = AppTypography,
+            shapes = AppShapes,
+            content = content,
+        )
+    }
 }
+

@@ -1,9 +1,20 @@
 package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -13,7 +24,6 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -28,21 +38,22 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.TextButton
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Cancel
 import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.EmojiEvents
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Science
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -52,6 +63,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -60,18 +72,33 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.data.CbseCatalog
 import com.example.model.CbseSubject
+import com.example.model.QuizQuestion
 import com.example.model.TestDifficulty
 import com.example.model.TestResult
 import com.example.model.UiState
-import com.example.ui.theme.JetBrainsMonoFontFamily
+import com.example.ui.theme.PlusJakartaFontFamily
+import com.example.ui.theme.TutorTheme
 import com.example.viewmodel.TestSessionState
 
 @Composable
@@ -420,9 +447,14 @@ private fun ScoreHistoryCard(
     result: TestResult,
     onDelete: () -> Unit,
 ) {
+    val extended = TutorTheme.colors
+    val highScore = result.percentage >= 75
+    val badgeBg = if (highScore) extended.statusSuccess.copy(alpha = if (extended.isDark) 0.18f else 0.12f) else extended.amberSoftBg
+    val badgeFg = if (highScore) extended.statusSuccess else extended.amberAccent
     Card(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(18.dp),
+        border = BorderStroke(1.dp, extended.hairlineBorder),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
     ) {
         Row(
@@ -432,8 +464,9 @@ private fun ScoreHistoryCard(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Surface(
-                color = if (result.percentage >= 75) MaterialTheme.colorScheme.tertiaryContainer else MaterialTheme.colorScheme.secondaryContainer,
+                color = badgeBg,
                 shape = CircleShape,
+                border = BorderStroke(1.dp, badgeFg.copy(alpha = 0.28f)),
                 modifier = Modifier.size(50.dp),
             ) {
                 Box(contentAlignment = Alignment.Center) {
@@ -441,7 +474,7 @@ private fun ScoreHistoryCard(
                         text = "${result.percentage}%",
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
-                        color = if (result.percentage >= 75) MaterialTheme.colorScheme.onTertiaryContainer else MaterialTheme.colorScheme.onSecondaryContainer,
+                        color = badgeFg,
                     )
                 }
             }
@@ -636,6 +669,7 @@ private fun QuizScoreReviewView(
     state: TestSessionState.Submitted,
     onTakeAnother: () -> Unit,
 ) {
+    val extended = TutorTheme.colors
     val total = state.quiz.questions.size
     val remark = when {
         state.percentage >= 90 -> "Outstanding! Board Distinction Ready!"
@@ -643,7 +677,6 @@ private fun QuizScoreReviewView(
         state.percentage >= 50 -> "Good Effort! Review the cards below."
         else -> "Keep Practicing! Ask the AI Teacher to revise basics."
     }
-    var inspectedQuestion by remember { mutableStateOf<com.example.model.QuizQuestion?>(null) }
 
     LazyColumn(
         modifier = Modifier
@@ -657,12 +690,13 @@ private fun QuizScoreReviewView(
                 colors = CardDefaults.cardColors(
                     containerColor = MaterialTheme.colorScheme.primaryContainer,
                 ),
-                shape = RoundedCornerShape(28.dp),
+                border = BorderStroke(1.dp, extended.hairlineBorder),
+                shape = RoundedCornerShape(20.dp),
             ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(22.dp),
+                        .padding(20.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Text(
@@ -706,7 +740,7 @@ private fun QuizScoreReviewView(
                     color = MaterialTheme.colorScheme.onBackground,
                 )
                 Text(
-                    text = "Tap any result square to view the full step-by-step solution",
+                    text = "Tap Details on any question to expand the full explanation",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -715,226 +749,426 @@ private fun QuizScoreReviewView(
 
         item {
             BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-                val targetSquareDp = minOf(315.dp, maxWidth)
+                val twoColumns = maxWidth >= 680.dp
+                val cardWidth = if (twoColumns) (maxWidth - 14.dp) / 2f else maxWidth
                 FlowRow(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterHorizontally),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
                     state.quiz.questions.forEach { q ->
                         val selected = state.selectedAnswers[q.index]
-                        val isCorrect = selected == q.correctOptionIndex
-                        val statusColor = if (isCorrect) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.error
-                        val cardContainer = if (isCorrect) {
-                            MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.24f)
-                        } else {
-                            MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.20f)
-                        }
-                        val selectedText = if (selected != null && selected in q.options.indices) {
-                            q.options[selected]
-                        } else {
-                            "Not answered"
-                        }
-                        val correctText = q.options.getOrElse(q.correctOptionIndex) { "" }
-
-                        // Responsive ~5x5 cm target square card (315dp target, scales down smoothly on narrow phones)
-                        Card(
-                            colors = CardDefaults.cardColors(containerColor = cardContainer),
-                            shape = RoundedCornerShape(26.dp),
-                            border = BorderStroke(1.5.dp, statusColor.copy(alpha = 0.55f)),
-                            elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
-                            modifier = Modifier
-                                .size(targetSquareDp)
-                                .clickable { inspectedQuestion = q }
-                                .testTag("result_square_${q.index}"),
-                        ) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .padding(16.dp),
-                                verticalArrangement = Arrangement.SpaceBetween,
-                            ) {
-                                Column {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                    ) {
-                                        Surface(
-                                            color = statusColor.copy(alpha = 0.16f),
-                                            shape = RoundedCornerShape(50),
-                                        ) {
-                                            Row(
-                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                                                verticalAlignment = Alignment.CenterVertically,
-                                            ) {
-                                                Icon(
-                                                    imageVector = if (isCorrect) Icons.Rounded.CheckCircle else Icons.Rounded.Close,
-                                                    contentDescription = if (isCorrect) "Correct" else "Incorrect",
-                                                    tint = statusColor,
-                                                    modifier = Modifier.size(16.dp),
-                                                )
-                                                Spacer(modifier = Modifier.width(6.dp))
-                                                Text(
-                                                    text = "Q${q.index + 1} • ${if (isCorrect) "Correct" else "Incorrect"}",
-                                                    style = MaterialTheme.typography.labelMedium,
-                                                    fontWeight = FontWeight.Bold,
-                                                    color = statusColor,
-                                                )
-                                            }
-                                        }
-                                        Text(
-                                            text = "Details",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
-                                    }
-
-                                    Spacer(modifier = Modifier.height(10.dp))
-                                    Text(
-                                        text = q.question,
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        maxLines = 3,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-
-                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Surface(
-                                        color = statusColor.copy(alpha = 0.12f),
-                                        shape = RoundedCornerShape(10.dp),
-                                        modifier = Modifier.fillMaxWidth(),
-                                    ) {
-                                        Text(
-                                            text = "Yours: $selectedText",
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = statusColor,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                        )
-                                    }
-                                    if (!isCorrect) {
-                                        Surface(
-                                            color = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.12f),
-                                            shape = RoundedCornerShape(10.dp),
-                                            modifier = Modifier.fillMaxWidth(),
-                                        ) {
-                                            Text(
-                                                text = "Correct: $correctText",
-                                                style = MaterialTheme.typography.labelMedium,
-                                                fontWeight = FontWeight.SemiBold,
-                                                color = MaterialTheme.colorScheme.tertiary,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                            )
-                                        }
-                                    }
-
-                                    if (q.formulaUsed.isNotBlank() && !q.formulaUsed.equals("Concept", ignoreCase = true)) {
-                                        Surface(
-                                            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.8f),
-                                            shape = RoundedCornerShape(10.dp),
-                                            modifier = Modifier.fillMaxWidth(),
-                                        ) {
-                                            Text(
-                                                text = q.formulaUsed,
-                                                fontFamily = JetBrainsMonoFontFamily,
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.primary,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                            )
-                                        }
-                                    }
-
-                                    Text(
-                                        text = q.explanation,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = if (isCorrect) 3 else 2,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                            }
-                        }
+                        QuizReviewCard(
+                            question = q,
+                            selectedOptionIndex = selected,
+                            modifier = Modifier.width(cardWidth),
+                        )
                     }
                 }
             }
         }
     }
+}
 
-    val selectedQ = inspectedQuestion
-    if (selectedQ != null) {
-        val chosenIdx = state.selectedAnswers[selectedQ.index]
-        val isCorrect = chosenIdx == selectedQ.correctOptionIndex
-        AlertDialog(
-            onDismissRequest = { inspectedQuestion = null },
-            shape = RoundedCornerShape(28.dp),
-            title = {
-                Text(
-                    text = "Question ${selectedQ.index + 1} • ${if (isCorrect) "Correct" else "Needs Review"}",
-                    color = if (isCorrect) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.error,
+@Composable
+private fun QuizReviewCard(
+    question: QuizQuestion,
+    selectedOptionIndex: Int?,
+    modifier: Modifier = Modifier,
+) {
+    val extended = TutorTheme.colors
+    val isCorrect = selectedOptionIndex == question.correctOptionIndex
+    val statusColor = if (isCorrect) extended.statusSuccess else extended.statusError
+    val surfaceBase = if (extended.isDark) extended.elevatedSurface else MaterialTheme.colorScheme.surface
+    val gradientStart = statusColor.copy(alpha = if (extended.isDark) 0.11f else 0.08f)
+    val cardShape = RoundedCornerShape(18.dp)
+
+    var isExpanded by remember(question.index) { mutableStateOf(false) }
+
+    val cardInteraction = remember { MutableInteractionSource() }
+    val cardPressed by cardInteraction.collectIsPressedAsState()
+    val cardScale by animateFloatAsState(
+        targetValue = if (cardPressed) 0.98f else 1f,
+        animationSpec = tween(durationMillis = 150),
+        label = "reviewCardScale_${question.index}",
+    )
+    val chevronRotation by animateFloatAsState(
+        targetValue = if (isExpanded) 180f else 0f,
+        animationSpec = tween(durationMillis = 180),
+        label = "chevronRotate_${question.index}",
+    )
+
+    val selectedText = if (selectedOptionIndex != null && selectedOptionIndex in question.options.indices) {
+        formatChemistryText(question.options[selectedOptionIndex])
+    } else {
+        "Not answered"
+    }
+    val correctText = formatChemistryText(question.options.getOrElse(question.correctOptionIndex) { "" })
+    val formattedQuestion = remember(question.question) { formatChemistryText(question.question) }
+    val formattedExplanation = remember(question.explanation) { formatChemistryText(question.explanation) }
+    val formattedFormula = remember(question.formulaUsed) { formatChemistryText(question.formulaUsed) }
+    val hasFormula = question.formulaUsed.isNotBlank() && !question.formulaUsed.equals("Concept", ignoreCase = true)
+
+    Box(
+        modifier = modifier
+            .scale(cardScale)
+            .shadow(
+                elevation = if (extended.isDark) 10.dp else 4.dp,
+                shape = cardShape,
+                ambientColor = statusColor.copy(alpha = if (extended.isDark) 0.28f else 0.16f),
+                spotColor = statusColor.copy(alpha = if (extended.isDark) 0.24f else 0.14f),
+            )
+            .clip(cardShape)
+            .background(
+                brush = Brush.linearGradient(
+                    colorStops = arrayOf(
+                        0f to gradientStart,
+                        0.62f to surfaceBase,
+                        1f to surfaceBase,
+                    ),
+                ),
+            )
+            .border(
+                width = 1.dp,
+                color = statusColor.copy(alpha = 0.35f),
+                shape = cardShape,
+            )
+            .drawBehind {
+                drawRect(
+                    color = statusColor,
+                    topLeft = Offset.Zero,
+                    size = Size(width = 4.dp.toPx(), height = size.height),
                 )
-            },
-            text = {
-                Column(
-                    modifier = Modifier.verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+            }
+            .clickable(
+                interactionSource = cardInteraction,
+                indication = ripple(bounded = true, color = statusColor),
+                onClick = { isExpanded = !isExpanded },
+            )
+            .animateContentSize(animationSpec = tween(durationMillis = 180))
+            .testTag("result_square_${question.index}"),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 18.dp, end = 16.dp, top = 14.dp, bottom = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            // Top Status Row: Solid Tinted Status Pill + Tappable Details Ghost Button
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Surface(
+                    color = statusColor.copy(alpha = if (extended.isDark) 0.20f else 0.13f),
+                    shape = RoundedCornerShape(50),
+                    border = BorderStroke(1.dp, statusColor.copy(alpha = 0.32f)),
                 ) {
-                    Text(
-                        text = selectedQ.question,
-                        style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.onSurface,
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            imageVector = if (isCorrect) Icons.Rounded.CheckCircle else Icons.Rounded.Cancel,
+                            contentDescription = if (isCorrect) "Correct" else "Incorrect",
+                            tint = statusColor,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "Q${question.index + 1} • ${if (isCorrect) "Correct" else "Incorrect"}",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = statusColor,
+                        )
+                    }
+                }
+
+                // Tappable Ghost Details Button with Animated Chevron
+                val detailsInteraction = remember { MutableInteractionSource() }
+                val detailsPressed by detailsInteraction.collectIsPressedAsState()
+                val detailsScale by animateFloatAsState(
+                    targetValue = if (detailsPressed) 0.96f else 1f,
+                    animationSpec = tween(durationMillis = 150),
+                    label = "detailsBtnScale_${question.index}",
+                )
+                Surface(
+                    color = if (isExpanded) {
+                        statusColor.copy(alpha = if (extended.isDark) 0.14f else 0.10f)
+                    } else {
+                        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f)
+                    },
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(
+                        width = 1.dp,
+                        color = if (isExpanded) statusColor.copy(alpha = 0.25f) else extended.hairlineBorder,
+                    ),
+                    modifier = Modifier
+                        .scale(detailsScale)
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable(
+                            interactionSource = detailsInteraction,
+                            indication = ripple(bounded = true),
+                            role = Role.Button,
+                            onClick = { isExpanded = !isExpanded },
+                        ),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = if (isExpanded) "Hide" else "Details",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (isExpanded) statusColor else MaterialTheme.colorScheme.onSurface,
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Icon(
+                            imageVector = Icons.Rounded.ExpandMore,
+                            contentDescription = if (isExpanded) "Collapse details" else "Expand details",
+                            tint = if (isExpanded) statusColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier
+                                .size(16.dp)
+                                .rotate(chevronRotation),
+                        )
+                    }
+                }
+            }
+
+            // Question Text (full when expanded, clean 3-line summary when collapsed)
+            Text(
+                text = formattedQuestion,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = if (isExpanded) Int.MAX_VALUE else 3,
+                overflow = if (isExpanded) TextOverflow.Clip else TextOverflow.Ellipsis,
+            )
+
+            // Slim Answer Chips with Colored Dot & Small Label
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                ReviewAnswerChip(
+                    label = "Your answer",
+                    value = selectedText,
+                    accentColor = statusColor,
+                    strikethroughValue = !isCorrect && selectedOptionIndex != null,
+                )
+                if (!isCorrect) {
+                    ReviewAnswerChip(
+                        label = "Correct answer",
+                        value = correctText,
+                        accentColor = extended.statusSuccess,
+                        strikethroughValue = false,
                     )
-                    Text(
-                        text = "Your Answer: ${
-                            if (chosenIdx != null && chosenIdx in selectedQ.options.indices) {
-                                selectedQ.options[chosenIdx]
+                }
+            }
+
+            // Chemistry / Formula Box (clean font, proper subscripts, no ugly ellipsis cutoff, expand/collapse)
+            if (hasFormula) {
+                val isLongFormula = formattedFormula.length > 68
+                val formulaParts = remember(formattedFormula) {
+                    val colonIdx = formattedFormula.indexOf(':')
+                    if (colonIdx in 1..28) {
+                        formattedFormula.substring(0, colonIdx).trim() to formattedFormula.substring(colonIdx + 1).trim()
+                    } else {
+                        "Key Formula / Reaction" to formattedFormula
+                    }
+                }
+                var showFormulaBody by remember(question.index) { mutableStateOf(true) }
+
+                Surface(
+                    color = if (extended.isDark) {
+                        MaterialTheme.colorScheme.background.copy(alpha = 0.68f)
+                    } else {
+                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)
+                    },
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, extended.hairlineBorder),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .animateContentSize(animationSpec = tween(durationMillis = 160))
+                        .then(
+                            if (isLongFormula || !showFormulaBody) {
+                                Modifier.clickable { showFormulaBody = !showFormulaBody }
                             } else {
-                                "Not answered"
+                                Modifier
                             }
-                        }",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = if (isCorrect) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.error,
-                    )
-                    Text(
-                        text = "Correct Answer: ${selectedQ.options.getOrElse(selectedQ.correctOptionIndex) { "" }}",
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.tertiary,
-                    )
-                    if (selectedQ.formulaUsed.isNotBlank() && !selectedQ.formulaUsed.equals("Concept", ignoreCase = true)) {
-                        Surface(
-                            color = MaterialTheme.colorScheme.surfaceVariant,
-                            shape = RoundedCornerShape(10.dp),
+                        ),
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Row(
                             modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Science,
+                                    contentDescription = null,
+                                    tint = extended.amberAccent,
+                                    modifier = Modifier.size(14.dp),
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = formulaParts.first,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = extended.amberAccent,
+                                )
+                            }
+                            if (isLongFormula || !showFormulaBody) {
+                                Text(
+                                    text = if (showFormulaBody) "Collapse" else "Expand",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                            }
+                        }
+
+                        AnimatedVisibility(
+                            visible = showFormulaBody || isExpanded,
+                            enter = fadeIn(tween(150)) + expandVertically(tween(150)),
+                            exit = fadeOut(tween(130)) + shrinkVertically(tween(130)),
                         ) {
                             Text(
-                                text = "Formula: ${selectedQ.formulaUsed}",
-                                fontFamily = JetBrainsMonoFontFamily,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.padding(10.dp),
+                                text = formulaParts.second,
+                                fontFamily = PlusJakartaFontFamily,
+                                fontSize = 13.sp,
+                                lineHeight = 19.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.onSurface,
                             )
                         }
                     }
+                }
+            }
+
+            // Smooth Expandable Explanation Section
+            HorizontalDivider(
+                thickness = 1.dp,
+                color = extended.hairlineBorder,
+            )
+
+            AnimatedVisibility(
+                visible = isExpanded,
+                enter = fadeIn(tween(180)) + expandVertically(tween(180)),
+                exit = fadeOut(tween(150)) + shrinkVertically(tween(150)),
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
-                        text = selectedQ.explanation,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        text = "Explanation",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                    Text(
+                        text = formattedExplanation,
+                        style = MaterialTheme.typography.bodySmall,
+                        lineHeight = 18.sp,
+                        color = MaterialTheme.colorScheme.onSurface,
                     )
                 }
-            },
-            confirmButton = {
-                TextButton(onClick = { inspectedQuestion = null }) {
-                    Text("Close")
-                }
-            },
-        )
+            }
+
+            if (!isExpanded) {
+                Text(
+                    text = formattedExplanation,
+                    style = MaterialTheme.typography.bodySmall,
+                    lineHeight = 18.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
     }
+}
+
+@Composable
+private fun ReviewAnswerChip(
+    label: String,
+    value: String,
+    accentColor: Color,
+    strikethroughValue: Boolean,
+) {
+    val extended = TutorTheme.colors
+    Surface(
+        color = accentColor.copy(alpha = if (extended.isDark) 0.11f else 0.08f),
+        shape = RoundedCornerShape(12.dp),
+        border = BorderStroke(1.dp, accentColor.copy(alpha = 0.24f)),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(7.dp)
+                    .clip(CircleShape)
+                    .background(accentColor),
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                text = "$label:",
+                fontSize = 11.sp,
+                lineHeight = 14.sp,
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                softWrap = false,
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+                text = value,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = accentColor,
+                textDecoration = if (strikethroughValue) TextDecoration.LineThrough else TextDecoration.None,
+                modifier = Modifier.weight(1f),
+            )
+        }
+    }
+}
+
+/**
+ * Formats ASCII chemical formulas and reaction arrows into clean Unicode subscripts and arrows,
+ * while preserving leading stoichiometric coefficients (e.g., 2H2O -> 2H₂O, CaCO3 -> CaCO₃).
+ */
+private fun formatChemistryText(raw: String): String {
+    if (raw.isBlank()) return raw
+    val withArrows = raw
+        .replace("<->", "⇌")
+        .replace("-->", "→")
+        .replace("->", "→")
+    val subscriptDigits = mapOf(
+        '0' to '₀',
+        '1' to '₁',
+        '2' to '₂',
+        '3' to '₃',
+        '4' to '₄',
+        '5' to '₅',
+        '6' to '₆',
+        '7' to '₇',
+        '8' to '₈',
+        '9' to '₉',
+    )
+    val sb = StringBuilder(withArrows.length)
+    for (i in withArrows.indices) {
+        val ch = withArrows[i]
+        val prev = if (i > 0) withArrows[i - 1] else '\u0000'
+        val isSubscriptCandidate = ch in '0'..'9' && (prev.isLetter() || prev == ')' || prev == ']' || (prev in '₀'..'₉'))
+        sb.append(if (isSubscriptCandidate) subscriptDigits[ch] ?: ch else ch)
+    }
+    return sb.toString()
 }
