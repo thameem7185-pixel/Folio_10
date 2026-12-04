@@ -26,6 +26,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -43,6 +44,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.automirrored.rounded.Send
@@ -69,7 +71,6 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -102,6 +103,16 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isAltPressed
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isShiftPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -109,6 +120,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -262,22 +274,39 @@ fun TeacherScreen(
         }
     }
 
-    Box(
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background),
         contentAlignment = Alignment.TopCenter,
     ) {
+        val isWideScreen = maxWidth >= 600.dp
         Column(
             modifier = Modifier
-                .widthIn(max = 820.dp)
+                .widthIn(max = 960.dp)
                 .fillMaxSize(),
         ) {
             // Top Academic Studio Header
+            val headerShape = if (isWideScreen) {
+                RoundedCornerShape(22.dp)
+            } else {
+                RoundedCornerShape(bottomStart = 20.dp, bottomEnd = 20.dp)
+            }
             Surface(
                 color = MaterialTheme.colorScheme.surface,
+                shape = headerShape,
+                border = BorderStroke(1.dp, extended.hairlineBorder),
                 tonalElevation = 0.dp,
                 shadowElevation = 2.dp,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(
+                        if (isWideScreen) {
+                            Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp)
+                        } else {
+                            Modifier
+                        }
+                    ),
             ) {
                 Column(modifier = Modifier.padding(top = 12.dp, bottom = 8.dp)) {
                     Row(
@@ -489,10 +518,6 @@ fun TeacherScreen(
                             }
                         }
                     }
-                    HorizontalDivider(
-                        thickness = 1.dp,
-                        color = extended.hairlineBorder,
-                    )
                 }
             }
 
@@ -589,253 +614,280 @@ fun TeacherScreen(
                 }
             }
 
-            // Input Composer
+            // Curved Floating Input Composer (sleek pill container on phones & laptops)
+            val canSend = (inputPrompt.isNotBlank() || pendingAttachment != null) && !isStreamingReply
+            fun submitComposerPrompt() {
+                if (!canSend) return
+                if (isVoiceListening) {
+                    activeRecognizer?.stopListening()
+                    isVoiceListening = false
+                    voiceLevel = 0f
+                }
+                val text = inputPrompt
+                inputPrompt = ""
+                localVoiceNotice = null
+                partialSpeech = ""
+                onAskTeacher(text)
+            }
+
             Surface(
                 color = MaterialTheme.colorScheme.surface,
+                shape = RoundedCornerShape(26.dp),
+                border = BorderStroke(1.dp, extended.hairlineBorder),
                 tonalElevation = 0.dp,
-                shadowElevation = 4.dp,
-                modifier = Modifier.fillMaxWidth(),
+                shadowElevation = 6.dp,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(
+                        start = if (isWideScreen) 16.dp else 10.dp,
+                        end = if (isWideScreen) 16.dp else 10.dp,
+                        top = 4.dp,
+                        bottom = if (isWideScreen) 14.dp else 10.dp,
+                    ),
             ) {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    HorizontalDivider(
-                        thickness = 1.dp,
-                        color = extended.hairlineBorder,
-                    )
-                    Column(
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                ) {
+                    if (pendingAttachment != null) {
+                        AttachmentPreviewChip(
+                            attachment = pendingAttachment,
+                            onRemove = { onSetAttachment(null) },
+                        )
+                    }
+
+                    AnimatedVisibility(visible = isVoiceListening) {
+                        VoiceListeningBanner(
+                            voiceLevel = voiceLevel,
+                            partialTranscript = partialSpeech,
+                            onStopClick = {
+                                activeRecognizer?.stopListening()
+                                isVoiceListening = false
+                                voiceLevel = 0f
+                            },
+                        )
+                    }
+
+                    if (localVoiceNotice != null) {
+                        Text(
+                            text = localVoiceNotice.orEmpty(),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 4.dp, vertical = 4.dp),
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        if (pendingAttachment != null) {
-                            AttachmentPreviewChip(
-                                attachment = pendingAttachment,
-                                onRemove = { onSetAttachment(null) },
-                            )
-                        }
-
-                        AnimatedVisibility(visible = isVoiceListening) {
-                            VoiceListeningBanner(
-                                voiceLevel = voiceLevel,
-                                partialTranscript = partialSpeech,
-                                onStopClick = {
-                                    activeRecognizer?.stopListening()
-                                    isVoiceListening = false
-                                    voiceLevel = 0f
-                                },
-                            )
-                        }
-
-                        if (localVoiceNotice != null) {
-                            Text(
-                                text = localVoiceNotice.orEmpty(),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 4.dp, vertical = 4.dp),
-                            )
-                        }
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Box {
-                                IconButton(
-                                    onClick = { showAttachMenu = true },
-                                    enabled = !isStreamingReply,
-                                    modifier = Modifier
-                                        .size(42.dp)
-                                        .minimumInteractiveComponentSize()
-                                        .testTag("teacher_attach_button"),
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.AttachFile,
-                                        contentDescription = "Attach study file or image",
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                                DropdownMenu(
-                                    expanded = showAttachMenu,
-                                    onDismissRequest = { showAttachMenu = false },
-                                ) {
-                                    DropdownMenuItem(
-                                        text = { Text("PDF or Document (.pdf, .docx, .txt)") },
-                                        leadingIcon = { Icon(Icons.Rounded.Description, contentDescription = null) },
-                                        onClick = {
-                                            showAttachMenu = false
-                                            documentPicker.launch(
-                                                arrayOf(
-                                                    "application/pdf",
-                                                    "text/*",
-                                                    "application/json",
-                                                    "application/msword",
-                                                    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-                                                )
-                                            )
-                                        },
-                                    )
-                                    DropdownMenuItem(
-                                        text = { Text("Photo / Textbook Image") },
-                                        leadingIcon = { Icon(Icons.Rounded.Image, contentDescription = null) },
-                                        onClick = {
-                                            showAttachMenu = false
-                                            photoPicker.launch(
-                                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                                            )
-                                        },
-                                    )
-                                }
-                            }
-
-                            val micScale by animateFloatAsState(
-                                targetValue = if (isVoiceListening) 1.15f else 1f,
-                                animationSpec = tween(durationMillis = 160),
-                                label = "micPulse",
-                            )
+                        Box {
                             IconButton(
-                                onClick = {
-                                    if (isVoiceListening) {
-                                        activeRecognizer?.stopListening()
-                                        isVoiceListening = false
-                                        voiceLevel = 0f
-                                    } else if (!SpeechRecognizer.isRecognitionAvailable(context)) {
-                                        localVoiceNotice = "Speech recognition is not available on this device."
-                                    } else if (ContextCompat.checkSelfPermission(
-                                            context,
-                                            Manifest.permission.RECORD_AUDIO
-                                        ) == PackageManager.PERMISSION_GRANTED
-                                    ) {
-                                        beginListening()
-                                    } else {
-                                        micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                                    }
-                                },
+                                onClick = { showAttachMenu = true },
                                 enabled = !isStreamingReply,
                                 modifier = Modifier
                                     .size(42.dp)
                                     .minimumInteractiveComponentSize()
-                                    .scale(micScale)
-                                    .testTag("teacher_voice_button"),
+                                    .pointerHoverIcon(PointerIcon.Hand)
+                                    .testTag("teacher_attach_button"),
                             ) {
                                 Icon(
-                                    imageVector = Icons.Rounded.Mic,
-                                    contentDescription = if (isVoiceListening) "Stop voice input" else "Start voice input",
-                                    tint = if (isVoiceListening) extended.statusError else MaterialTheme.colorScheme.primary,
+                                    imageVector = Icons.Rounded.AttachFile,
+                                    contentDescription = "Attach study file or image",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
-
-                            Spacer(modifier = Modifier.width(4.dp))
-
-                            val inputGlowElevation by animateDpAsState(
-                                targetValue = if (isInputFocused) 10.dp else 0.dp,
-                                animationSpec = tween(durationMillis = 180),
-                                label = "inputGlowElevation",
-                            )
-                            val inputBorderColor by animateColorAsState(
-                                targetValue = if (isInputFocused) extended.focusGlow.copy(alpha = 0.7f) else extended.hairlineBorder,
-                                animationSpec = tween(durationMillis = 180),
-                                label = "inputBorderColor",
-                            )
-
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .shadow(
-                                        elevation = inputGlowElevation,
-                                        shape = RoundedCornerShape(20.dp),
-                                        ambientColor = extended.focusGlow.copy(alpha = 0.45f),
-                                        spotColor = extended.focusGlow.copy(alpha = 0.45f),
-                                    )
-                                    .clip(RoundedCornerShape(20.dp))
-                                    .background(extended.elevatedSurface)
-                                    .border(
-                                        width = if (isInputFocused) 1.5.dp else 1.dp,
-                                        color = inputBorderColor,
-                                        shape = RoundedCornerShape(20.dp),
-                                    ),
+                            DropdownMenu(
+                                expanded = showAttachMenu,
+                                onDismissRequest = { showAttachMenu = false },
                             ) {
-                                TextField(
-                                    value = inputPrompt,
-                                    onValueChange = { inputPrompt = it },
-                                    placeholder = {
-                                        Text(
-                                            text = stringResource(R.string.teacher_prompt_hint),
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    },
-                                    maxLines = 4,
-                                    textStyle = MaterialTheme.typography.bodyMedium.copy(
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                    ),
-                                    colors = TextFieldDefaults.colors(
-                                        focusedContainerColor = Color.Transparent,
-                                        unfocusedContainerColor = Color.Transparent,
-                                        disabledContainerColor = Color.Transparent,
-                                        focusedIndicatorColor = Color.Transparent,
-                                        unfocusedIndicatorColor = Color.Transparent,
-                                        disabledIndicatorColor = Color.Transparent,
-                                    ),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .onFocusChanged { isInputFocused = it.isFocused }
-                                        .testTag("teacher_input_field"),
-                                )
-                            }
-
-                            Spacer(modifier = Modifier.width(8.dp))
-                            val canSend = (inputPrompt.isNotBlank() || pendingAttachment != null) && !isStreamingReply
-                            val sendInteraction = remember { MutableInteractionSource() }
-                            val sendPressed by sendInteraction.collectIsPressedAsState()
-                            val sendScale by animateFloatAsState(
-                                targetValue = if (sendPressed) 0.96f else 1f,
-                                animationSpec = tween(durationMillis = 150),
-                                label = "sendScale",
-                            )
-                            Surface(
-                                color = if (canSend) MaterialTheme.colorScheme.primary else extended.elevatedSurface,
-                                shape = CircleShape,
-                                border = if (canSend) null else BorderStroke(1.dp, extended.hairlineBorder),
-                                modifier = Modifier.scale(sendScale),
-                            ) {
-                                IconButton(
+                                DropdownMenuItem(
+                                    text = { Text("PDF or Document (.pdf, .docx, .txt)") },
+                                    leadingIcon = { Icon(Icons.Rounded.Description, contentDescription = null) },
                                     onClick = {
-                                        if (isVoiceListening) {
-                                            activeRecognizer?.stopListening()
-                                            isVoiceListening = false
-                                            voiceLevel = 0f
-                                        }
-                                        val text = inputPrompt
-                                        inputPrompt = ""
-                                        localVoiceNotice = null
-                                        partialSpeech = ""
-                                        onAskTeacher(text)
+                                        showAttachMenu = false
+                                        documentPicker.launch(
+                                            arrayOf(
+                                                "application/pdf",
+                                                "text/*",
+                                                "application/json",
+                                                "application/msword",
+                                                "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                                            )
+                                        )
                                     },
-                                    enabled = canSend,
-                                    interactionSource = sendInteraction,
-                                    modifier = Modifier
-                                        .size(46.dp)
-                                        .testTag("teacher_send_button"),
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Photo / Textbook Image") },
+                                    leadingIcon = { Icon(Icons.Rounded.Image, contentDescription = null) },
+                                    onClick = {
+                                        showAttachMenu = false
+                                        photoPicker.launch(
+                                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                        )
+                                    },
+                                )
+                            }
+                        }
+
+                        val micScale by animateFloatAsState(
+                            targetValue = if (isVoiceListening) 1.15f else 1f,
+                            animationSpec = tween(durationMillis = 160),
+                            label = "micPulse",
+                        )
+                        IconButton(
+                            onClick = {
+                                if (isVoiceListening) {
+                                    activeRecognizer?.stopListening()
+                                    isVoiceListening = false
+                                    voiceLevel = 0f
+                                } else if (!SpeechRecognizer.isRecognitionAvailable(context)) {
+                                    localVoiceNotice = "Speech recognition is not available on this device."
+                                } else if (ContextCompat.checkSelfPermission(
+                                        context,
+                                        Manifest.permission.RECORD_AUDIO
+                                    ) == PackageManager.PERMISSION_GRANTED
                                 ) {
-                                    if (isStreamingReply) {
-                                        CircularProgressIndicator(
-                                            modifier = Modifier.size(20.dp),
-                                            strokeWidth = 2.dp,
-                                        )
-                                    } else {
-                                        Icon(
-                                            Icons.AutoMirrored.Rounded.Send,
-                                            contentDescription = "Ask AI Teacher",
-                                            tint = if (canSend) {
-                                                MaterialTheme.colorScheme.onPrimary
-                                            } else {
-                                                MaterialTheme.colorScheme.onSurfaceVariant
-                                            },
-                                        )
+                                    beginListening()
+                                } else {
+                                    micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                                }
+                            },
+                            enabled = !isStreamingReply,
+                            modifier = Modifier
+                                .size(42.dp)
+                                .minimumInteractiveComponentSize()
+                                .pointerHoverIcon(PointerIcon.Hand)
+                                .scale(micScale)
+                                .testTag("teacher_voice_button"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Mic,
+                                contentDescription = if (isVoiceListening) "Stop voice input" else "Start voice input",
+                                tint = if (isVoiceListening) extended.statusError else MaterialTheme.colorScheme.primary,
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.width(4.dp))
+
+                        val inputGlowElevation by animateDpAsState(
+                            targetValue = if (isInputFocused) 10.dp else 0.dp,
+                            animationSpec = tween(durationMillis = 180),
+                            label = "inputGlowElevation",
+                        )
+                        val inputBorderColor by animateColorAsState(
+                            targetValue = if (isInputFocused) extended.focusGlow.copy(alpha = 0.7f) else extended.hairlineBorder,
+                            animationSpec = tween(durationMillis = 180),
+                            label = "inputBorderColor",
+                        )
+
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .shadow(
+                                    elevation = inputGlowElevation,
+                                    shape = RoundedCornerShape(20.dp),
+                                    ambientColor = extended.focusGlow.copy(alpha = 0.45f),
+                                    spotColor = extended.focusGlow.copy(alpha = 0.45f),
+                                )
+                                .clip(RoundedCornerShape(20.dp))
+                                .background(extended.elevatedSurface)
+                                .border(
+                                    width = if (isInputFocused) 1.5.dp else 1.dp,
+                                    color = inputBorderColor,
+                                    shape = RoundedCornerShape(20.dp),
+                                ),
+                        ) {
+                            TextField(
+                                value = inputPrompt,
+                                onValueChange = { inputPrompt = it },
+                                placeholder = {
+                                    Text(
+                                        text = stringResource(R.string.teacher_prompt_hint),
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                },
+                                maxLines = 4,
+                                keyboardOptions = KeyboardOptions(
+                                    capitalization = KeyboardCapitalization.Sentences,
+                                ),
+                                textStyle = MaterialTheme.typography.bodyLarge.copy(
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                ),
+                                colors = TextFieldDefaults.colors(
+                                    focusedContainerColor = Color.Transparent,
+                                    unfocusedContainerColor = Color.Transparent,
+                                    disabledContainerColor = Color.Transparent,
+                                    focusedIndicatorColor = Color.Transparent,
+                                    unfocusedIndicatorColor = Color.Transparent,
+                                    disabledIndicatorColor = Color.Transparent,
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .onFocusChanged { isInputFocused = it.isFocused }
+                                    .onPreviewKeyEvent { keyEvent ->
+                                        if (
+                                            keyEvent.type == KeyEventType.KeyDown &&
+                                            (keyEvent.key == Key.Enter || keyEvent.key == Key.NumPadEnter) &&
+                                            !keyEvent.isShiftPressed &&
+                                            !keyEvent.isCtrlPressed &&
+                                            !keyEvent.isAltPressed
+                                        ) {
+                                            submitComposerPrompt()
+                                            true
+                                        } else {
+                                            false
+                                        }
                                     }
+                                    .testTag("teacher_input_field"),
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.width(8.dp))
+                        val sendInteraction = remember { MutableInteractionSource() }
+                        val sendPressed by sendInteraction.collectIsPressedAsState()
+                        val sendScale by animateFloatAsState(
+                            targetValue = if (sendPressed) 0.96f else 1f,
+                            animationSpec = tween(durationMillis = 150),
+                            label = "sendScale",
+                        )
+                        Surface(
+                            color = if (canSend) MaterialTheme.colorScheme.primary else extended.elevatedSurface,
+                            shape = CircleShape,
+                            border = if (canSend) null else BorderStroke(1.dp, extended.hairlineBorder),
+                            modifier = Modifier
+                                .scale(sendScale)
+                                .pointerHoverIcon(PointerIcon.Hand),
+                        ) {
+                            IconButton(
+                                onClick = ::submitComposerPrompt,
+                                enabled = canSend,
+                                interactionSource = sendInteraction,
+                                modifier = Modifier
+                                    .size(46.dp)
+                                    .testTag("teacher_send_button"),
+                            ) {
+                                if (isStreamingReply) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(20.dp),
+                                        strokeWidth = 2.dp,
+                                    )
+                                } else {
+                                    Icon(
+                                        Icons.AutoMirrored.Rounded.Send,
+                                        contentDescription = "Ask AI Teacher",
+                                        tint = if (canSend) {
+                                            MaterialTheme.colorScheme.onPrimary
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        },
+                                    )
                                 }
                             }
                         }
@@ -880,6 +932,7 @@ private fun HeaderActionIcon(
             .height(48.dp)
             .scale(scale)
             .clip(CircleShape)
+            .pointerHoverIcon(PointerIcon.Hand)
             .clickable(
                 interactionSource = interactionSource,
                 indication = ripple(bounded = false, radius = 20.dp),

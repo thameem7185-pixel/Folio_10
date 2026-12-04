@@ -7,10 +7,13 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -27,8 +30,10 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoAwesome
@@ -41,6 +46,7 @@ import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.Functions
 import androidx.compose.material.icons.rounded.Quiz
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -52,6 +58,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
@@ -70,8 +77,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.pointerHoverIcon
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -285,12 +296,13 @@ private fun AuthenticatedStudyWorkspace(
     }
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-        val useNavRail = maxWidth >= 600.dp && auxiliaryScreen == AuxiliaryScreen.NONE
+        val useLaptopSidebar = maxWidth >= 840.dp && auxiliaryScreen == AuxiliaryScreen.NONE
+        val useNavRail = maxWidth in 600.dp..<840.dp && auxiliaryScreen == AuxiliaryScreen.NONE
         Scaffold(
             snackbarHost = { SnackbarHost(snackbarHostState) },
             contentWindowInsets = WindowInsets.safeDrawing,
             bottomBar = {
-                if (!useNavRail && auxiliaryScreen == AuxiliaryScreen.NONE) {
+                if (!useLaptopSidebar && !useNavRail && auxiliaryScreen == AuxiliaryScreen.NONE) {
                     StudyBottomNavigationBar(
                         selectedTab = selectedTab,
                         onSelectTab = { selectedTab = it },
@@ -299,7 +311,18 @@ private fun AuthenticatedStudyWorkspace(
             },
         ) { innerPadding ->
             Row(Modifier.fillMaxSize().padding(innerPadding)) {
-                if (useNavRail) {
+                if (useLaptopSidebar) {
+                    LaptopStudySidebar(
+                        studentName = resolvedStudentName,
+                        selectedTab = selectedTab,
+                        onSelectTab = { selectedTab = it },
+                        onOpenSettings = { auxiliaryScreen = AuxiliaryScreen.SETTINGS },
+                    )
+                    VerticalDivider(
+                        thickness = 1.dp,
+                        color = TutorTheme.colors.hairlineBorder,
+                    )
+                } else if (useNavRail) {
                     NavigationRail(
                         containerColor = MaterialTheme.colorScheme.surface,
                         modifier = Modifier.fillMaxHeight(),
@@ -331,10 +354,16 @@ private fun AuthenticatedStudyWorkspace(
                                     unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
                                     unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
                                 ),
-                                modifier = Modifier.testTag("nav_rail_${tab.route}"),
+                                modifier = Modifier
+                                    .pointerHoverIcon(PointerIcon.Hand)
+                                    .testTag("nav_rail_${tab.route}"),
                             )
                         }
                     }
+                    VerticalDivider(
+                        thickness = 1.dp,
+                        color = TutorTheme.colors.hairlineBorder,
+                    )
                 }
                 Box(Modifier.weight(1f).fillMaxSize()) {
                     when (auxiliaryScreen) {
@@ -649,5 +678,198 @@ private fun StudyBottomNavigationBar(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun LaptopStudySidebar(
+    studentName: String,
+    selectedTab: StudyTab,
+    onSelectTab: (StudyTab) -> Unit,
+    onOpenSettings: () -> Unit,
+) {
+    val extended = TutorTheme.colors
+    Surface(
+        color = MaterialTheme.colorScheme.surface,
+        tonalElevation = 0.dp,
+        modifier = Modifier
+            .width(224.dp)
+            .fillMaxHeight(),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .padding(horizontal = 12.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 6.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Image(
+                        painter = painterResource(id = R.drawable.img_ai_teacher_avatar),
+                        contentDescription = "CBSE 10 Tutor",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .border(1.dp, extended.hairlineBorder, CircleShape),
+                    )
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.app_name),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = "Class 10 Studio",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(6.dp))
+                HorizontalDivider(thickness = 1.dp, color = extended.hairlineBorder)
+                Spacer(modifier = Modifier.height(6.dp))
+
+                StudyTab.entries.forEach { tab ->
+                    val selected = selectedTab == tab
+                    val label = stringResource(tab.labelRes)
+                    SidebarNavRow(
+                        label = label,
+                        icon = if (selected) tab.selectedIcon else tab.unselectedIcon,
+                        selected = selected,
+                        onClick = { onSelectTab(tab) },
+                        testTag = "nav_rail_${tab.route}",
+                    )
+                }
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                HorizontalDivider(thickness = 1.dp, color = extended.hairlineBorder)
+                SidebarNavRow(
+                    label = "Settings",
+                    icon = Icons.Rounded.Settings,
+                    selected = false,
+                    onClick = onOpenSettings,
+                    testTag = "sidebar_settings_button",
+                )
+                Surface(
+                    color = extended.elevatedSurface,
+                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.dp, extended.hairlineBorder),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+                        Text(
+                            text = studentName,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = "Enter to send • Shift+Enter newline",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SidebarNavRow(
+    label: String,
+    icon: ImageVector,
+    selected: Boolean,
+    onClick: () -> Unit,
+    testTag: String,
+) {
+    val extended = TutorTheme.colors
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val isHovered by interactionSource.collectIsHoveredAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (isPressed) 0.98f else 1f,
+        animationSpec = tween(durationMillis = 150),
+        label = "sidebarScale_$testTag",
+    )
+    val bgColor by animateColorAsState(
+        targetValue = when {
+            selected -> extended.amberSoftBg
+            isHovered -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f)
+            else -> Color.Transparent
+        },
+        animationSpec = tween(durationMillis = 160),
+        label = "sidebarBg_$testTag",
+    )
+    val fgColor by animateColorAsState(
+        targetValue = if (selected) extended.amberAccent else MaterialTheme.colorScheme.onSurfaceVariant,
+        animationSpec = tween(durationMillis = 160),
+        label = "sidebarFg_$testTag",
+    )
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .scale(scale)
+            .minimumInteractiveComponentSize()
+            .clip(RoundedCornerShape(14.dp))
+            .background(bgColor)
+            .then(
+                if (selected) {
+                    Modifier.border(
+                        width = 1.dp,
+                        color = extended.amberBorder.copy(alpha = 0.45f),
+                        shape = RoundedCornerShape(14.dp),
+                    )
+                } else {
+                    Modifier
+                }
+            )
+            .pointerHoverIcon(PointerIcon.Hand)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = ripple(bounded = true, color = extended.amberAccent),
+                role = Role.Tab,
+                onClick = onClick,
+            )
+            .padding(horizontal = 12.dp, vertical = 11.dp)
+            .testTag(testTag),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = label,
+            tint = fgColor,
+            modifier = Modifier.size(20.dp),
+        )
+        Spacer(modifier = Modifier.width(12.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            color = fgColor,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
